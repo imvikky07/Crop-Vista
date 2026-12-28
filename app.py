@@ -1,7 +1,7 @@
 from flask import Flask, render_template, request
 import pandas as pd
 import numpy as np
-import matplotlib.pyplot as plt
+
 import joblib
 
 app = Flask(__name__)
@@ -19,16 +19,8 @@ X = X.drop('Unnamed: 0', axis=1).copy()
 y = dataset['Production']
 l = list(X.columns)
 
-first = np.array(X.loc[0])
-first = [list(first)]
-
-for sk in range(len(l)):
-    first[0][sk] = 0
-
 def predict(season, crop, area, rainfall, temperature, pH, nitrogen):
-    for sk in range(len(l)):
-        first[0][sk] = 0
-
+    first = np.zeros((1, len(l)))
     first[0][l.index('pH')] = pH
     first[0][l.index('Nitrogen(kg/ha)')] = nitrogen
     first[0][l.index('Area')] = area
@@ -39,12 +31,12 @@ def predict(season, crop, area, rainfall, temperature, pH, nitrogen):
 
     gt = regressor.predict(first)
 
-    z_pred = int(gt)
+    z_pred = int(gt[0])
 
     return z_pred
 
 def generateGraph(season, crop, area, rainfall, temperature, pH, nitrogen):
-    plt.close('all')
+
     df = dataset2.loc[dataset2['Season'] == season]
     crops = df['Crop'].unique()
 
@@ -68,8 +60,17 @@ def about():
 def result():
     if request.method == 'POST':
         # Input
+        fields = ('area', 'rainfall', 'temperature', 'pH', 'nitrogen')
+        try:
+            values = [float(request.form[key]) for key in fields]
+        except ValueError:
+            return 'Enter numeric inputs.', 400
+        if not np.isfinite(values).all() or values[0] <= 0:
+            return 'Enter finite numbers and a positive area.', 400
         season = request.form['season']
         crop = request.form['crop']
+        if season not in dataset2['Season'].values or crop not in dataset2['Crop'].values:
+            return 'Unknown season or crop.', 400
         area = float(request.form['area']) / dataset2['Area'].max()
         rainfall = float(request.form['rainfall']) / dataset2['Rainfall'].max()
         temperature = float(request.form['temperature']) / dataset2['Temperature'].max()
@@ -81,12 +82,14 @@ def result():
 
         O, P = generateGraph(season, crop, area, rainfall, temperature, pH, nitrogen)
 
-        m1, m2 = (list(t) for t in zip(*sorted(zip(P, O))))
+        ranked = sorted(zip(P, O))
+        m1 = [score for score, _ in ranked]
+        m2 = [label for _, label in ranked]
         if len(m1) >= 3:
             m1 = m1[-3:]
             m2 = m2[-3:]
 
-        print(m1, m2)
+
 
     return render_template('result.html', prediction=str(z_pred), crop=O, pred=P, m1=m1, m2=m2, c=crop)
 
